@@ -24,14 +24,39 @@ jobs:
           MAIN_DIR=$(dirname "$MANIFEST")
 
           gh repo clone heiher/hev-socks5-tunnel native_tunnel -- --recursive --depth 1
-          MK_FILE=$(cd native_tunnel && find . -maxdepth 2 -name "Android.mk" | head -n 1)
-          $NDK_DIR/ndk-build -C native_tunnel APP_ABI="arm64-v8a armeabi-v7a" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT="$MK_FILE"
+          echo "=== hev-jni.c ==="
+          cat native_tunnel/src/hev-jni.c
+          $NDK_DIR/ndk-build -C native_tunnel APP_ABI="arm64-v8a armeabi-v7a" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk
 
-          mkdir -p build/gen/hev/htproxy build/obj build/apk/lib/arm64-v8a build/apk/lib/armeabi-v7a
+          mkdir -p build/gen/com/usbnet/client build/obj build/apk/lib/arm64-v8a build/apk/lib/armeabi-v7a
           cp $(find native_tunnel/libs/arm64-v8a -name "*.so") build/apk/lib/arm64-v8a/
           cp $(find native_tunnel/libs/armeabi-v7a -name "*.so") build/apk/lib/armeabi-v7a/
 
-          printf 'package hev.htproxy;\npublic class TProxyService {\n  static { System.loadLibrary("hev-socks5-tunnel"); }\n  public static native void TProxyStartService(String configPath, int fd);\n  public static native void TProxyStopService();\n}\n' > build/gen/hev/htproxy/TProxyService.java
+          python3 -c '
+          import re, os
+          jni = open("native_tunnel/src/hev-jni.c").read()
+          m = re.search(r"FindClass\s*\(\s*env\s*,\s*\"([^\"]+)\"", jni)
+          cls_path = m.group(1) if m else "hev/htproxy/TProxyService"
+          print("Detected JNI class:", cls_path)
+          pkg = cls_path.rsplit("/", 1)[0].replace("/", ".")
+          cls = cls_path.rsplit("/", 1)[1]
+          out_dir = "build/gen/" + cls_path.rsplit("/", 1)[0]
+          os.makedirs(out_dir, exist_ok=True)
+          java_code = f"""package {pkg};
+          public class {cls} {{
+              static {{ System.loadLibrary("hev-socks5-tunnel"); }}
+              public static native void TProxyStartService(String configPath, int fd);
+              public static native void TProxyStopService();
+          }}
+          """
+          open(f"{out_dir}/{cls}.java", "w").write(java_code)
+          open("build/gen/com/usbnet/client/NativeBridge.java", "w").write(f"""package com.usbnet.client;
+          public class NativeBridge {{
+              public static void start(String cfg, int fd) {{ {pkg}.{cls}.TProxyStartService(cfg, fd); }}
+              public static void stop() {{ {pkg}.{cls}.TProxyStopService(); }}
+          }}
+          """)
+          '
 
           python3 -c '
           import base64, sys
@@ -39,7 +64,7 @@ jobs:
               "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4K"
               "PG1hbmlmZXN0IHhtbG5zOmFuZHJvaWQ9Imh0dHA6Ly9zY2hlbWFzLmFuZHJvaWQuY29tL2Fw"
               "ay9yZXMvYW5kcm9pZCIgcGFja2FnZT0iY29tLnVzYm5ldC5jbGllbnQiIGFuZHJvaWQ6dmVy"
-              "c2lvbkNvZGU9IjMiIGFuZHJvaWQ6dmVyc2lvbk5hbWU9IjMuMCI+CiAgICA8dXNlcy1zZGsg"
+              "c2lvbkNvZGU9IjQiIGFuZHJvaWQ6dmVyc2lvbk5hbWU9IjQuMCI+CiAgICA8dXNlcy1zZGsg"
               "YW5kcm9pZDptaW5TZGtWZXJzaW9uPSIyNCIgYW5kcm9pZDp0YXJnZXRTZGtWZXJzaW9uPSIz"
               "MCIgLz4KICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1p"
               "c3Npb24uSU5URVJORVQiIC8+CiAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0i"
@@ -68,7 +93,7 @@ jobs:
           $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 link -I $SDK_DIR/platforms/$PLATFORM/android.jar --manifest "$MANIFEST" --java build/gen -o build/apk/unaligned.apk build/res.zip
           javac -source 1.8 -target 1.8 -bootclasspath $SDK_DIR/platforms/$PLATFORM/android.jar -d build/obj $(find "$MAIN_DIR/java" build/gen -name "*.java")
           $SDK_DIR/build-tools/$BUILD_TOOLS/d8 --lib $SDK_DIR/platforms/$PLATFORM/android.jar --output build/apk $(find build/obj -name "*.class")
-          cd build/apk && zip -r -u unaligned.apk classes.dex lib && cd ../..
+          cd build/apk && zip -0 -r -u unaligned.apk classes.dex lib && cd ../..
           $SDK_DIR/build-tools/$BUILD_TOOLS/zipalign -p 4 build/apk/unaligned.apk build/apk/aligned.apk
           keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=USBNet,O=Android,C=US"
           $SDK_DIR/build-tools/$BUILD_TOOLS/apksigner sign --ks debug.keystore --ks-pass pass:android --out USBNet.apk build/apk/aligned.apk
