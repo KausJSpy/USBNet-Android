@@ -11,14 +11,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build APK
+      - name: Download Native lwIP Tun2Socks & Build APK
         run: |
-          sudo apt-get update && sudo apt-get install -y zip
+          sudo apt-get update && sudo apt-get install -y zip curl unzip
           SDK_DIR=$ANDROID_HOME
           BUILD_TOOLS=$(ls $SDK_DIR/build-tools | sort -V | tail -n 1)
           PLATFORM=$(ls $SDK_DIR/platforms | sort -V | tail -n 1)
           MANIFEST=$(find . -name "AndroidManifest.xml" | head -n 1)
           MAIN_DIR=$(dirname "$MANIFEST")
+
+          mkdir -p build/gen/hev/htproxy build/obj build/apk/lib/arm64-v8a build/apk/lib/armeabi-v7a
+
+          printf 'package hev.htproxy;\npublic class TProxyService {\n  static { System.loadLibrary("hev-socks5-tunnel"); }\n  public static native void TProxyStartService(String configPath, int fd);\n  public static native void TProxyStopService();\n}\n' > build/gen/hev/htproxy/TProxyService.java
+
+          VER=$(curl -s "https://maven.org" | sed -n 's/.*<latest>\([^<]*\)<\/latest>.*/\1/p')
+          [ -z "$VER" ] && VER="2.7.5"
+          curl -L -o tunnel.aar "https://maven.org{VER}/hev-socks5-tunnel-${VER}.aar"
+          unzip -o tunnel.aar -d tunnel_extracted
+          cp tunnel_extracted/jni/arm64-v8a/libhev-socks5-tunnel.so build/apk/lib/arm64-v8a/
+          cp tunnel_extracted/jni/armeabi-v7a/libhev-socks5-tunnel.so build/apk/lib/armeabi-v7a/
 
           python3 -c '
           import base64, sys
@@ -26,20 +37,21 @@ jobs:
               "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4K"
               "PG1hbmlmZXN0IHhtbG5zOmFuZHJvaWQ9Imh0dHA6Ly9zY2hlbWFzLmFuZHJvaWQuY29tL2Fw"
               "ay9yZXMvYW5kcm9pZCIgcGFja2FnZT0iY29tLnVzYm5ldC5jbGllbnQiIGFuZHJvaWQ6dmVy"
-              "c2lvbkNvZGU9IjEiIGFuZHJvaWQ6dmVyc2lvbk5hbWU9IjEuMCI+CiAgICA8dXNlcy1zZGsg"
+              "c2lvbkNvZGU9IjMiIGFuZHJvaWQ6dmVyc2lvbk5hbWU9IjMuMCI+CiAgICA8dXNlcy1zZGsg"
               "YW5kcm9pZDptaW5TZGtWZXJzaW9uPSIyNCIgYW5kcm9pZDp0YXJnZXRTZGtWZXJzaW9uPSIz"
               "MCIgLz4KICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1p"
               "c3Npb24uSU5URVJORVQiIC8+CiAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0i"
               "YW5kcm9pZC5wZXJtaXNzaW9uLkZPUkVHUk9VTkRfU0VSVklDRSIgLz4KICAgIDxhcHBsaWNh"
               "dGlvbiBhbmRyb2lkOmxhYmVsPSJVU0JOZXQiIGFuZHJvaWQ6YWxsb3dCYWNrdXA9ImZhbHNl"
-              "IiBhbmRyb2lkOnRoZW1lPSJAYW5kcm9pZDpzdHlsZS9UaGVtZS5NYXRlcmlhbC5Ob0FjdGlv"
-              "bkJhciI+CiAgICAgICAgPGFjdGl2aXR5IGFuZHJvaWQ6bmFtZT0iY29tLnVzYm5ldC5jbGll"
-              "bnQuTWFpbkFjdGl2aXR5IiBhbmRyb2lkOmV4cG9ydGVkPSJ0cnVlIiBhbmRyb2lkOmxhdW5j"
-              "aE1vZGU9InNpbmdsZVRhc2siPgogICAgICAgICAgICA8aW50ZW50LWZpbHRlcj4KICAgICAg"
-              "ICAgICAgICAgIDxhY3Rpb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLmludGVudC5hY3Rpb24u"
-              "TUFJTiIgLz4KICAgICAgICAgICAgICAgIDxjYXRlZ29yeSBhbmRyb2lkOm5hbWU9ImFuZHJv"
-              "aWQuaW50ZW50LmNhdGVnb3J5LkxBVU5DSEVSIiAvPgogICAgICAgICAgICA8L2ludGVudC1m"
-              "aWx0ZXI+CiAgICAgICAgPC9hY3Rpdml0eT4KICAgICAgICA8c2VydmljZSBhbmRyb2lkOm5h"
+              "IiBhbmRyb2lkOmV4dHJhY3ROYXRpdmVMaWJzPSJ0cnVlIiBhbmRyb2lkOnRoZW1lPSJAYW5k"
+              "cm9pZDpzdHlsZS9UaGVtZS5NYXRlcmlhbC5Ob0FjdGlvbkJhciI+CiAgICAgICAgPGFjdGl2"
+              "aXR5IGFuZHJvaWQ6bmFtZT0iY29tLnVzYm5ldC5jbGllbnQuTWFpbkFjdGl2aXR5IiBhbmRy"
+              "b2lkOmV4cG9ydGVkPSJ0cnVlIiBhbmRyb2lkOmxhdW5jaE1vZGU9InNpbmdsZVRhc2siPgog"
+              "ICAgICAgICAgICA8aW50ZW50LWZpbHRlcj4KICAgICAgICAgICAgICAgIDxhY3Rpb24gYW5k"
+              "cm9pZDpuYW1lPSJhbmRyb2lkLmludGVudC5hY3Rpb24uTUFJTiIgLz4KICAgICAgICAgICAg"
+              "ICAgIDxjYXRlZ29yeSBhbmRyb2lkOm5hbWU9ImFuZHJvaWQuaW50ZW50LmNhdGVnb3J5LkxB"
+              "VU5DSEVSIiAvPgogICAgICAgICAgICA8L2ludGVudC1maWx0ZXI+CiAgICAgICAgPC9hY3Rp"
+              "dml0eT4KICAgICAgICA8c2VydmljZSBhbmRyb2lkOm5h"
               "bWU9ImNvbS51c2JuZXQuY2xpZW50LlVTQk5ldFZwblNlcnZpY2UiIGFuZHJvaWQ6cGVybWlz"
               "c2lvbj0iYW5kcm9pZC5wZXJtaXNzaW9uLkJJTkRfVlBOX1NFUlZJQ0UiIGFuZHJvaWQ6ZXhw"
               "b3J0ZWQ9InRydWUiPgogICAgICAgICAgICA8aW50ZW50LWZpbHRlcj4KICAgICAgICAgICAg"
@@ -50,12 +62,11 @@ jobs:
           open(sys.argv[1], "wb").write(base64.b64decode(b64))
           ' "$MANIFEST"
 
-          mkdir -p build/gen build/obj build/apk
           $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 compile --dir "$MAIN_DIR/res" -o build/res.zip
           $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 link -I $SDK_DIR/platforms/$PLATFORM/android.jar --manifest "$MANIFEST" --java build/gen -o build/apk/unaligned.apk build/res.zip
           javac -source 1.8 -target 1.8 -bootclasspath $SDK_DIR/platforms/$PLATFORM/android.jar -d build/obj $(find "$MAIN_DIR/java" build/gen -name "*.java")
           $SDK_DIR/build-tools/$BUILD_TOOLS/d8 --lib $SDK_DIR/platforms/$PLATFORM/android.jar --output build/apk $(find build/obj -name "*.class")
-          cd build/apk && zip -u unaligned.apk classes.dex && cd ../..
+          cd build/apk && zip -r -u unaligned.apk classes.dex lib && cd ../..
           $SDK_DIR/build-tools/$BUILD_TOOLS/zipalign -p 4 build/apk/unaligned.apk build/apk/aligned.apk
           keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=USBNet,O=Android,C=US"
           $SDK_DIR/build-tools/$BUILD_TOOLS/apksigner sign --ks debug.keystore --ks-pass pass:android --out USBNet.apk build/apk/aligned.apk
