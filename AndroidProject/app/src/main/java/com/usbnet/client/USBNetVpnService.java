@@ -79,7 +79,11 @@ public class USBNetVpnService extends VpnService {
                 "socks5:\n" +
                 "  port: 9876\n" +
                 "  address: 127.0.0.1\n" +
-                "  udp: 'tcp'\n";
+                "  udp: 'tcp'\n" +
+                "misc:\n" +
+                "  task-stack-size: 81920\n" +
+                "  tcp-read-write-timeout: 300000\n" +
+                "  udp-read-write-timeout: 60000\n";
             try (FileOutputStream fos = new FileOutputStream(configFile)) {
                 fos.write(yaml.getBytes(StandardCharsets.UTF_8));
             }
