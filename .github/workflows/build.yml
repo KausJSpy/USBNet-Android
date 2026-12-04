@@ -17,11 +17,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Build Debug APK
         run: |
+          sudo apt-get update && sudo apt-get install -y zip
           SDK_DIR=$ANDROID_HOME
           BUILD_TOOLS=$(ls $SDK_DIR/build-tools | sort -V | tail -n 1)
           PLATFORM=$(ls $SDK_DIR/platforms | sort -V | tail -n 1)
