@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fix Manifest and Build APK
+      - name: Build APK
         run: |
           sudo apt-get update && sudo apt-get install -y zip
           SDK_DIR=$ANDROID_HOME
@@ -23,29 +23,31 @@ jobs:
           python3 -c '
           import sys
           p = sys.argv[1]
-          xml = """<?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://android.com"
-              package="com.usbnet.client"
-              android:versionCode="1"
-              android:versionName="1.0">
-              <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="30" />
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-              <application android:label="USBNet" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
-                  <activity android:name="com.usbnet.client.MainActivity" android:exported="true" android:launchMode="singleTask">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-                  <service android:name="com.usbnet.client.USBNetVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.net.VpnService" />
-                      </intent-filter>
-                  </service>
-              </application>
-          </manifest>"""
-          open(p, "w").write("\n".join(l.strip() for l in xml.splitlines()))
+          lt = chr(60)
+          gt = chr(62)
+          an = "android" + ":name="
+          xml = (
+              lt + "?xml version=\"1.0\" encoding=\"utf-8\"?" + gt + "\n" +
+              lt + "manifest xmlns:android=\"http://android.com\" package=\"com.usbnet.client\" android:versionCode=\"1\" android:versionName=\"1.0\"" + gt + "\n" +
+              lt + "uses-sdk android:minSdkVersion=\"24\" android:targetSdkVersion=\"30\" /" + gt + "\n" +
+              lt + "uses-permission " + an + "\"android.permission.INTERNET\" /" + gt + "\n" +
+              lt + "uses-permission " + an + "\"android.permission.FOREGROUND_SERVICE\" /" + gt + "\n" +
+              lt + "application android:label=\"USBNet\" android:allowBackup=\"false\" android:theme=\"@android:style/Theme.Material.NoActionBar\"" + gt + "\n" +
+              lt + "activity " + an + "\"com.usbnet.client.MainActivity\" android:exported=\"true\" android:launchMode=\"singleTask\"" + gt + "\n" +
+              lt + "intent-filter" + gt + "\n" +
+              lt + "action " + an + "\"android.intent.action.MAIN\" /" + gt + "\n" +
+              lt + "category " + an + "\"android.intent.category.LAUNCHER\" /" + gt + "\n" +
+              lt + "/intent-filter" + gt + "\n" +
+              lt + "/activity" + gt + "\n" +
+              lt + "service " + an + "\"com.usbnet.client.USBNetVpnService\" android:permission=\"android.permission.BIND_VPN_SERVICE\" android:exported=\"true\"" + gt + "\n" +
+              lt + "intent-filter" + gt + "\n" +
+              lt + "action " + an + "\"android.net.VpnService\" /" + gt + "\n" +
+              lt + "/intent-filter" + gt + "\n" +
+              lt + "/service" + gt + "\n" +
+              lt + "/application" + gt + "\n" +
+              lt + "/manifest" + gt + "\n"
+          )
+          open(p, "w").write(xml)
           ' "$MANIFEST"
 
           mkdir -p build/gen build/obj build/apk
