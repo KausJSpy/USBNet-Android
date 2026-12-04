@@ -9,21 +9,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Fix Manifest and Build APK
+      - name: Generate Android Source Files
         run: |
-          sudo apt-get update && sudo apt-get install -y zip
-          SDK_DIR=$ANDROID_HOME
-          BUILD_TOOLS=$(ls $SDK_DIR/build-tools | sort -V | tail -n 1)
-          PLATFORM=$(ls $SDK_DIR/platforms | sort -V | tail -n 1)
-          MANIFEST=$(find . -name "AndroidManifest.xml" | head -n 1)
-          MAIN_DIR=$(dirname "$MANIFEST")
+          python3 - << 'PY'
+          import os
 
-          python3 -c '
-          import sys
-          p = sys.argv[1]
-          xml = """<?xml version="1.0" encoding="utf-8"?>
+          os.makedirs("app/src/main/res/values", exist_ok=True)
+          os.makedirs("app/src/main/java/com/usbnet/client", exist_ok=True)
+
+          manifest = '''<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://android.com"
               package="com.usbnet.client"
               android:versionCode="1"
@@ -31,35 +25,579 @@ jobs:
               <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="30" />
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-              <application android:label="USBNet" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
-                  <activity android:name="com.usbnet.client.MainActivity" android:exported="true" android:launchMode="singleTask">
+              <application
+                  android:label="USBNet"
+                  android:allowBackup="false"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
+                  <activity
+                      android:name="com.usbnet.client.MainActivity"
+                      android:exported="true"
+                      android:launchMode="singleTask">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
-                  <service android:name="com.usbnet.client.USBNetVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="true">
+                  <service
+                      android:name="com.usbnet.client.USBNetVpnService"
+                      android:permission="android.permission.BIND_VPN_SERVICE"
+                      android:exported="true">
                       <intent-filter>
                           <action android:name="android.net.VpnService" />
                       </intent-filter>
                   </service>
               </application>
-          </manifest>"""
-          open(p, "w").write("\n".join(l.strip() for l in xml.splitlines()))
-          ' "$MANIFEST"
+          </manifest>'''
 
-          mkdir -p build/gen build/obj build/apk
-          $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 compile --dir "$MAIN_DIR/res" -o build/res.zip
-          $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 link -I $SDK_DIR/platforms/$PLATFORM/android.jar --manifest "$MANIFEST" --java build/gen -o build/apk/unaligned.apk build/res.zip
-          javac -source 1.8 -target 1.8 -bootclasspath $SDK_DIR/platforms/$PLATFORM/android.jar -d build/obj $(find "$MAIN_DIR/java" build/gen -name "*.java")
-          $SDK_DIR/build-tools/$BUILD_TOOLS/d8 --lib $SDK_DIR/platforms/$PLATFORM/android.jar --output build/apk $(find build/obj -name "*.class")
-          cd build/apk && zip -u unaligned.apk classes.dex && cd ../..
-          $SDK_DIR/build-tools/$BUILD_TOOLS/zipalign -p 4 build/apk/unaligned.apk build/apk/aligned.apk
-          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=USBNet,O=Android,C=US"
-          $SDK_DIR/build-tools/$BUILD_TOOLS/apksigner sign --ks debug.keystore --ks-pass pass:android --out USBNet.apk build/apk/aligned.apk
+          strings = '''<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">USBNet</string>
+          </resources>'''
 
-      - name: Upload USBNet.apk
-        uses: actions/upload-artifact@v4
-        with:
-          name: USBNet-APK
-          path: USBNet.apk
+          main_activity = '''package com.usbnet.client;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.net.VpnService;
+          import android.os.Bundle;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.Button;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+
+          public class MainActivity extends Activity {
+              private static final int VPN_REQUEST_CODE = 1001;
+              private TextView statusText;
+              private Button toggleBtn;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setGravity(Gravity.CENTER);
+                  root.setBackgroundColor(Color.parseColor("#181A1F"));
+                  root.setPadding(60, 60, 60, 60);
+
+                  TextView title = new TextView(this);
+                  title.setText("USBNet Reverse Tether");
+                  title.setTextColor(Color.WHITE);
+                  title.setTextSize(22f);
+                  title.setTypeface(null, Typeface.BOLD);
+                  title.setGravity(Gravity.CENTER);
+                  root.addView(title);
+
+                  statusText = new TextView(this);
+                  statusText.setText("Disconnected");
+                  statusText.setTextColor(Color.parseColor("#FF7A7A"));
+                  statusText.setTextSize(16f);
+                  statusText.setGravity(Gravity.CENTER);
+                  statusText.setPadding(0, 40, 0, 60);
+                  root.addView(statusText);
+
+                  toggleBtn = new Button(this);
+                  toggleBtn.setText("CONNECT TO PC");
+                  toggleBtn.setTextColor(Color.WHITE);
+                  toggleBtn.setBackgroundColor(Color.parseColor("#007ACC"));
+                  toggleBtn.setTextSize(16f);
+                  toggleBtn.setPadding(60, 35, 60, 35);
+                  root.addView(toggleBtn);
+
+                  TextView hint = new TextView(this);
+                  hint.setText("1. Plug USB cable into PC\\n2. Start USBNet.exe on Windows\\n3. Tap Connect above");
+                  hint.setTextColor(Color.LTGRAY);
+                  hint.setTextSize(13f);
+                  hint.setGravity(Gravity.CENTER);
+                  hint.setPadding(0, 70, 0, 0);
+                  root.addView(hint);
+
+                  setContentView(root);
+
+                  toggleBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          if (USBNetVpnService.isRunning) {
+                              Intent stopIntent = new Intent(MainActivity.this, USBNetVpnService.class);
+                              stopIntent.setAction("STOP");
+                              startService(stopIntent);
+                              updateUi(false);
+                          } else {
+                              Intent vpnIntent = VpnService.prepare(MainActivity.this);
+                              if (vpnIntent != null) {
+                                  startActivityForResult(vpnIntent, VPN_REQUEST_CODE);
+                              } else {
+                                  startVpn();
+                              }
+                          }
+                      }
+                  });
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  updateUi(USBNetVpnService.isRunning);
+              }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  if (requestCode == VPN_REQUEST_CODE && resultCode == RESULT_OK) {
+                      startVpn();
+                  }
+              }
+
+              private void startVpn() {
+                  Intent startIntent = new Intent(this, USBNetVpnService.class);
+                  startIntent.setAction("START");
+                  startService(startIntent);
+                  updateUi(true);
+              }
+
+              private void updateUi(boolean connected) {
+                  if (connected) {
+                      statusText.setText("Connected (Sharing PC Internet)");
+                      statusText.setTextColor(Color.parseColor("#5CE65C"));
+                      toggleBtn.setText("DISCONNECT");
+                      toggleBtn.setBackgroundColor(Color.parseColor("#BE3232"));
+                  } else {
+                      statusText.setText("Disconnected");
+                      statusText.setTextColor(Color.parseColor("#FF7A7A"));
+                      toggleBtn.setText("CONNECT TO PC");
+                      toggleBtn.setBackgroundColor(Color.parseColor("#007ACC"));
+                  }
+              }
+          }'''
+
+          vpn_service = '''package com.usbnet.client;
+
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.content.Intent;
+          import android.net.VpnService;
+          import android.os.Build;
+          import android.os.ParcelFileDescriptor;
+          import java.io.DataInputStream;
+          import java.io.DataOutputStream;
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.io.IOException;
+          import java.net.InetSocketAddress;
+          import java.net.Socket;
+          import java.nio.ByteBuffer;
+          import java.util.concurrent.ConcurrentHashMap;
+          import java.util.concurrent.atomic.AtomicInteger;
+
+          public class USBNetVpnService extends VpnService {
+              public static volatile boolean isRunning = false;
+              private static final byte FRAME_TCP_CONNECT = 1;
+              private static final byte FRAME_TCP_DATA    = 2;
+              private static final byte FRAME_TCP_CLOSE   = 3;
+              private static final byte FRAME_UDP_PACKET  = 4;
+
+              private ParcelFileDescriptor vpnInterface;
+              private Socket pcSocket;
+              private DataOutputStream pcOut;
+              private final Object writeLock = new Object();
+
+              private final ConcurrentHashMap<String, TcpSession> tcpSessions = new ConcurrentHashMap<String, TcpSession>();
+              private final ConcurrentHashMap<Integer, TcpSession> tcpById = new ConcurrentHashMap<Integer, TcpSession>();
+              private final ConcurrentHashMap<Integer, UdpEndpoint> udpEndpoints = new ConcurrentHashMap<Integer, UdpEndpoint>();
+              private final AtomicInteger nextConnId = new AtomicInteger(1);
+
+              private static class TcpSession {
+                  final int connId;
+                  final byte[] clientIp;
+                  final int clientPort;
+                  final byte[] serverIp;
+                  final int serverPort;
+                  long clientSeq;
+                  long serverSeq;
+                  boolean finSent;
+
+                  TcpSession(int connId, byte[] clientIp, int clientPort, byte[] serverIp, int serverPort, long clientSeq) {
+                      this.connId = connId;
+                      this.clientIp = clientIp;
+                      this.clientPort = clientPort;
+                      this.serverIp = serverIp;
+                      this.serverPort = serverPort;
+                      this.clientSeq = clientSeq;
+                      this.serverSeq = 1000L + (connId * 10000L);
+                    }
+}
+private static class UdpEndpoint {
+final byte[] clientIp;
+final int clientPort;
+UdpEndpoint(byte[] clientIp, int clientPort) {
+this.clientIp = clientIp;
+this.clientPort = clientPort;
+}
+}
+@Override
+public int onStartCommand(Intent intent, int flags, int startId) {
+if (intent != null && "STOP".equals(intent.getAction())) {
+stopVpn();
+return START_NOT_STICKY;
+}
+if (!isRunning) {
+startForegroundNotification();
+isRunning = true;
+new Thread(new Runnable() {
+@Override
+public void run() { runTunnel(); }
+}, "USBNet-Tunnel").start();
+}
+return START_STICKY;
+}
+private void startForegroundNotification() {
+String channelId = "usbnet_channel";
+if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+NotificationChannel ch = new NotificationChannel(channelId, "USBNet Service", NotificationManager.IMPORTANCE_LOW);
+NotificationManager nm = getSystemService(NotificationManager.class);
+if (nm != null) nm.createNotificationChannel(ch);
+}
+Notification.Builder builder = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+? new Notification.Builder(this, channelId)
+: new Notification.Builder(this);
+Notification notif = builder
+.setContentTitle("USBNet Active")
+.setContentText("Reverse tethering via USB")
+.setSmallIcon(android.R.drawable.stat_sys_upload_done)
+.build();
+startForeground(1, notif);
+}
+private void runTunnel() {
+try {
+Builder builder = new Builder();
+builder.setSession("USBNet");
+builder.setMtu(1500);
+builder.addAddress("10.0.0.2", 24);
+builder.addRoute("0.0.0.0", 0);
+builder.addDnsServer("8.8.8.8");
+builder.addDnsServer("1.1.1.1");
+if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+builder.setMetered(false);
+}
+vpnInterface = builder.establish();
+if (vpnInterface == null) { stopVpn(); return; }
+pcSocket = new Socket();
+pcSocket.setTcpNoDelay(true);
+pcSocket.connect(new InetSocketAddress("127.0.0.1", 9876), 5000);
+pcOut = new DataOutputStream(pcSocket.getOutputStream());
+final DataInputStream pcIn = new DataInputStream(pcSocket.getInputStream());
+final FileInputStream tunIn = new FileInputStream(vpnInterface.getFileDescriptor());
+final FileOutputStream tunOut = new FileOutputStream(vpnInterface.getFileDescriptor());
+new Thread(new Runnable() {
+@Override
+public void run() { readFromPcLoop(pcIn, tunOut); }
+}, "USBNet-Down").start();
+byte[] packet = new byte[32767];
+while (isRunning) {
+int len = tunIn.read(packet);
+if (len > 0) handleOutgoingIpPacket(packet, len, tunOut);
+}
+} catch (Exception e) {
+e.printStackTrace();
+} finally {
+stopVpn();
+}
+}
+private void sendFrameToPc(byte type, byte[] payload) throws IOException {
+synchronized (writeLock) {
+if (pcOut == null) return;
+pcOut.writeByte(type);
+pcOut.writeInt(payload.length);
+if (payload.length > 0) pcOut.write(payload);
+pcOut.flush();
+}
+}
+private void handleOutgoingIpPacket(byte[] pkt, int len, FileOutputStream tunOut) {
+if (len < 20) return;
+if (((pkt[0] >> 4) & 0xF) != 4) return;
+int ihl = (pkt[0] & 0xF) * 4;
+if (len < ihl) return;
+int protocol = pkt[9] & 0xFF;
+byte[] srcIp = new byte[]{pkt[12], pkt[13], pkt[14], pkt[15]};
+byte[] dstIp = new byte[]{pkt[16], pkt[17], pkt[18], pkt[19]};
+if (protocol == 6 && len >= ihl + 20) {
+handleOutgoingTcp(pkt, ihl, len, srcIp, dstIp, tunOut);
+} else if (protocol == 17 && len >= ihl + 8) {
+handleOutgoingUdp(pkt, ihl, len, srcIp, dstIp);
+}
+}
+private void handleOutgoingTcp(byte[] pkt, int ihl, int totalLen, byte[] srcIp, byte[] dstIp, FileOutputStream tunOut) {
+int srcPort = ((pkt[ihl] & 0xFF) << 8) | (pkt[ihl + 1] & 0xFF);
+int dstPort = ((pkt[ihl + 2] & 0xFF) << 8) | (pkt[ihl + 3] & 0xFF);
+long seq = ((pkt[ihl + 4] & 0xFFL) << 24) | ((pkt[ihl + 5] & 0xFFL) << 16) | ((pkt[ihl + 6] & 0xFFL) << 8) | (pkt[ihl + 7] & 0xFFL);
+int tcpHeaderLen = ((pkt[ihl + 12] >> 4) & 0xF) * 4;
+int flags = pkt[ihl + 13] & 0xFF;
+boolean syn = (flags & 0x02) != 0;
+boolean ack = (flags & 0x10) != 0;
+boolean fin = (flags & 0x01) != 0;
+boolean rst = (flags & 0x04) != 0;
+int dataOffset = ihl + tcpHeaderLen;
+int dataLen = Math.max(0, totalLen - dataOffset);
+String key = srcPort + "->" + (dstIp[0] & 0xFF) + "." + (dstIp[1] & 0xFF) + "." + (dstIp[2] & 0xFF) + "." + (dstIp[3] & 0xFF) + ":" + dstPort;
+try {
+if (syn && !ack) {
+int connId = nextConnId.getAndIncrement();
+TcpSession session = new TcpSession(connId, srcIp, srcPort, dstIp, dstPort, seq + 1);
+tcpSessions.put(key, session);
+tcpById.put(connId, session);
+ByteBuffer buf = ByteBuffer.allocate(10);
+buf.putInt(connId);
+buf.put(dstIp);
+buf.putShort((short) dstPort);
+sendFrameToPc(FRAME_TCP_CONNECT, buf.array());
+writeTcpPacketToTun(tunOut, session, 0x12, new byte[0]);
+session.serverSeq += 1;
+return;
+}
+TcpSession session = tcpSessions.get(key);
+if (session == null) return;
+if (rst) {
+tcpSessions.remove(key);
+tcpById.remove(session.connId);
+ByteBuffer buf = ByteBuffer.allocate(4);
+buf.putInt(session.connId);
+sendFrameToPc(FRAME_TCP_CLOSE, buf.array());
+return;
+}
+if (dataLen > 0) {
+session.clientSeq = seq + dataLen;
+ByteBuffer buf = ByteBuffer.allocate(4 + dataLen);
+buf.putInt(session.connId);
+buf.put(pkt, dataOffset, dataLen);
+sendFrameToPc(FRAME_TCP_DATA, buf.array());
+writeTcpPacketToTun(tunOut, session, 0x10, new byte[0]);
+}
+if (fin) {
+session.clientSeq += 1;
+writeTcpPacketToTun(tunOut, session, 0x11, new byte[0]);
+session.serverSeq += 1;
+tcpSessions.remove(key);
+tcpById.remove(session.connId);
+ByteBuffer buf = ByteBuffer.allocate(4);
+buf.putInt(session.connId);
+sendFrameToPc(FRAME_TCP_CLOSE, buf.array());
+}
+} catch (Exception ignored) {}
+}
+private void handleOutgoingUdp(byte[] pkt, int ihl, int totalLen, byte[] srcIp, byte[] dstIp) {
+int srcPort = ((pkt[ihl] & 0xFF) << 8) | (pkt[ihl + 1] & 0xFF);
+int dstPort = ((pkt[ihl + 2] & 0xFF) << 8) | (pkt[ihl + 3] & 0xFF);
+int udpPayloadOffset = ihl + 8;
+int udpPayloadLen = totalLen - udpPayloadOffset;
+if (udpPayloadLen <= 0) return;
+udpEndpoints.put(srcPort, new UdpEndpoint(srcIp, srcPort));
+try {
+ByteBuffer buf = ByteBuffer.allocate(10 + udpPayloadLen);
+buf.putInt(srcPort);
+buf.put(dstIp);
+buf.putShort((short) dstPort);
+buf.put(pkt, udpPayloadOffset, udpPayloadLen);
+sendFrameToPc(FRAME_UDP_PACKET, buf.array());
+} catch (Exception ignored) {}
+}
+private void readFromPcLoop(DataInputStream pcIn, FileOutputStream tunOut) {
+try {
+while (isRunning) {
+byte type = pcIn.readByte();
+int len = pcIn.readInt();
+if (len < 0 || len > 65536) break;
+byte[] payload = new byte[len];
+pcIn.readFully(payload);
+if (type == FRAME_TCP_DATA && len > 4) {
+ByteBuffer bb = ByteBuffer.wrap(payload);
+int connId = bb.getInt();
+TcpSession session = tcpById.get(connId);
+if (session != null) {
+byte[] data = new byte[len - 4];
+bb.get(data);
+int offset = 0;
+while (offset < data.length) {
+int chunk = Math.min(1380, data.length - offset);
+byte[] slice = new byte[chunk];
+System.arraycopy(data, offset, slice, 0, chunk);
+writeTcpPacketToTun(tunOut, session, 0x18, slice);
+session.serverSeq += chunk;
+offset += chunk;
+}
+}
+} else if (type == FRAME_TCP_CLOSE && len >= 4) {
+int connId = ByteBuffer.wrap(payload).getInt();
+TcpSession session = tcpById.remove(connId);
+if (session != null && !session.finSent) {
+session.finSent = true;
+writeTcpPacketToTun(tunOut, session, 0x11, new byte[0]);
+session.serverSeq += 1;
+}
+} else if (type == FRAME_UDP_PACKET && len > 10) {
+ByteBuffer bb = ByteBuffer.wrap(payload);
+int clientPort = bb.getInt();
+byte[] remoteIp = new byte[4];
+bb.get(remoteIp);
+int remotePort = bb.getShort() & 0xFFFF;
+byte[] udpData = new byte[len - 10];
+bb.get(udpData);
+UdpEndpoint ep = udpEndpoints.get(clientPort);
+if (ep != null) {
+writeUdpPacketToTun(tunOut, remoteIp, remotePort, ep.clientIp, ep.clientPort, udpData);
+}
+}
+}
+} catch (Exception ignored) {
+} finally {
+stopVpn();
+}
+}
+private void writeTcpPacketToTun(FileOutputStream tunOut, TcpSession s, int flags, byte[] data) {
+int ipLen = 20 + 20 + data.length;
+byte[] pkt = new byte[ipLen];
+pkt[0] = 0x45;
+pkt[2] = (byte) (ipLen >> 8);
+pkt[3] = (byte) ipLen;
+pkt[8] = 64;
+pkt[9] = 6;
+System.arraycopy(s.serverIp, 0, pkt, 12, 4);
+System.arraycopy(s.clientIp, 0, pkt, 16, 4);
+writeChecksum(pkt, 0, 20, 10);
+int t = 20;
+pkt[t] = (byte) (s.serverPort >> 8);
+pkt[t + 1] = (byte) s.serverPort;
+pkt[t + 2] = (byte) (s.clientPort >> 8);
+pkt[t + 3] = (byte) s.clientPort;
+putInt(pkt, t + 4, (int) s.serverSeq);
+putInt(pkt, t + 8, (int) s.clientSeq);
+pkt[t + 12] = 0x50;
+pkt[t + 13] = (byte) flags;
+pkt[t + 14] = (byte) 0xFF;
+pkt[t + 15] = (byte) 0xFF;
+System.arraycopy(data, 0, pkt, 40, data.length);
+writeTransportChecksum(pkt, 20, 20 + data.length, 6, t + 16);
+synchronized (tunOut) {
+try { tunOut.write(pkt); } catch (IOException ignored) {}
+}
+}
+private void writeUdpPacketToTun(FileOutputStream tunOut, byte[] srcIp, int srcPort, byte[] dstIp, int dstPort, byte[] data) {
+int udpLen = 8 + data.length;
+int ipLen = 20 + udpLen;
+byte[] pkt = new byte[ipLen];
+pkt[0] = 0x45;
+pkt[2] = (byte) (ipLen >> 8);
+pkt[3] = (byte) ipLen;
+pkt[8] = 64;
+pkt[9] = 17;
+System.arraycopy(srcIp, 0, pkt, 12, 4);
+System.arraycopy(dstIp, 0, pkt, 16, 4);
+writeChecksum(pkt, 0, 20, 10);
+int u = 20;
+pkt[u] = (byte) (srcPort >> 8);
+pkt[u + 1] = (byte) srcPort;
+pkt[u + 2] = (byte) (dstPort >> 8);
+pkt[u + 3] = (byte) dstPort;
+pkt[u + 4] = (byte) (udpLen >> 8);
+pkt[u + 5] = (byte) udpLen;
+System.arraycopy(data, 0, pkt, 28, data.length);
+synchronized (tunOut) {
+try { tunOut.write(pkt); } catch (IOException ignored) {}
+}
+}
+private static void putInt(byte[] b, int off, int v) {
+b[off] = (byte) (v >> 24);
+b[off + 1] = (byte) (v >> 16);
+b[off + 2] = (byte) (v >> 8);
+b[off + 3] = (byte) v;
+}
+private static void writeChecksum(byte[] buf, int start, int len, int csumOffset) {
+long sum = 0;
+for (int i = start; i < start + len; i += 2) {
+int word = ((buf[i] & 0xFF) << 8) + (i + 1 < start + len ? (buf[i + 1] & 0xFF) : 0);
+sum += word;
+}
+while ((sum >> 16) != 0) sum = (sum & 0xFFFF) + (sum >> 16);
+int csum = (int) ~sum;
+buf[csumOffset] = (byte) (csum >> 8);
+buf[csumOffset + 1] = (byte) csum;
+}
+private static void writeTransportChecksum(byte[] pkt, int start, int len, int proto, int csumOffset) {
+long sum = 0;
+for (int i = 12; i < 20; i += 2) {
+sum += ((pkt[i] & 0xFF) << 8) + (pkt[i + 1] & 0xFF);
+}
+sum += proto;
+sum += len;
+for (int i = start; i < start + len; i += 2) {
+int word = ((pkt[i] & 0xFF) << 8) + (i + 1 < start + len ? (pkt[i + 1] & 0xFF) : 0);
+sum += word;
+}
+while ((sum >> 16) != 0) sum = (sum & 0xFFFF) + (sum >> 16);
+int csum = (int) ~sum;
+pkt[csumOffset] = (byte) (csum >> 8);
+pkt[csumOffset + 1] = (byte) csum;
+}
+private void stopVpn() {
+isRunning = false;
+try { if (pcSocket != null) pcSocket.close(); } catch (Exception ignored) {}
+try { if (vpnInterface != null) vpnInterface.close(); } catch (Exception ignored) {}
+tcpSessions.clear();
+tcpById.clear();
+udpEndpoints.clear();
+stopForeground(true);
+stopSelf();
+}
+@Override
+public void onDestroy() {
+stopVpn();
+super.onDestroy();
+}
+}'''
+with open("app/src/main/AndroidManifest.xml", "w") as f:
+f.write("\n".join(line[10:] if line.startswith("          ") else line for line in manifest.splitlines()))
+with open("app/src/main/res/values/strings.xml", "w") as f:
+f.write("\n".join(line[10:] if line.startswith("          ") else line for line in strings.splitlines()))
+with open("app/src/main/java/com/usbnet/client/MainActivity.java", "w") as f:
+f.write("\n".join(line[10:] if line.startswith("          ") else line for line in main_activity.splitlines()))
+with open("app/src/main/java/com/usbnet/client/USBNetVpnService.java", "w") as f:
+f.write("\n".join(line[10:] if line.startswith("          ") else line for line in vpn_service.splitlines()))
+print("All source files generated cleanly!")
+PY
+- name: Set up JDK 17
+uses: actions/setup-java@v4
+with:
+java-version: '17'
+distribution: 'temurin'
+- name: Build Debug APK
+run: |
+sudo apt-get update && sudo apt-get install -y zip
+SDK_DIR=$ANDROID_HOME
+BUILD_TOOLS=$(ls $SDK_DIR/build-tools | sort -V | tail -n 1)
+PLATFORM=$(ls $SDK_DIR/platforms | sort -V | tail -n 1)
+mkdir -p build/gen build/obj build/apk
+$SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 compile --dir app/src/main/res -o build/res.zip
+$SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 link 
+-I $SDK_DIR/platforms/$PLATFORM/android.jar 
+--manifest app/src/main/AndroidManifest.xml 
+--java build/gen 
+-o build/apk/unaligned.apk 
+build/res.zip
+javac -source 1.8 -target 1.8 
+-bootclasspath $SDK_DIR/platforms/$PLATFORM/android.jar 
+-d build/obj 
+$(find app/src/main/java build/gen -name "*.java")
+$SDK_DIR/build-tools/$BUILD_TOOLS/d8 
+--lib $SDK_DIR/platforms/$PLATFORM/android.jar 
+--output build/apk 
+$(find build/obj -name "*.class")
+cd build/apk && zip -u unaligned.apk classes.dex && cd ../..
+$SDK_DIR/build-tools/$BUILD_TOOLS/zipalign -p 4 build/apk/unaligned.apk build/apk/aligned.apk
+keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=USBNet,O=Android,C=US"
+$SDK_DIR/build-tools/$BUILD_TOOLS/apksigner sign --ks debug.keystore --ks-pass pass:android --out USBNet.apk build/apk/aligned.apk
+- name: Upload USBNet.apk
+uses: actions/upload-artifact@v4
+with:
+name: USBNet-APK
+path: USBNet.apk
