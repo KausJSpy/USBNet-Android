@@ -83,7 +83,7 @@ public class USBNetVpnService extends VpnService {
                 fos.write(yaml.getBytes(StandardCharsets.UTF_8));
             }
 
-            hev.htproxy.TProxyService.TProxyStartService(configFile.getAbsolutePath(), vpnInterface.getFd());
+            NativeBridge.start(configFile.getAbsolutePath(), vpnInterface.getFd());
         } catch (Exception e) {
             e.printStackTrace();
         } finally {
@@ -94,7 +94,7 @@ public class USBNetVpnService extends VpnService {
     private void stopVpn() {
         if (!isRunning && vpnInterface == null) return;
         isRunning = false;
-        try { hev.htproxy.TProxyService.TProxyStopService(); } catch (Throwable ignored) {}
+        try { NativeBridge.stop(); } catch (Throwable ignored) {}
         try { if (vpnInterface != null) vpnInterface.close(); } catch (Exception ignored) {}
         vpnInterface = null;
         stopForeground(true);
