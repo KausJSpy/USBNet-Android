@@ -24,11 +24,12 @@ jobs:
           MAIN_DIR=$(dirname "$MANIFEST")
 
           gh repo clone heiher/hev-socks5-tunnel native_tunnel -- --recursive --depth 1
-          $NDK_DIR/ndk-build -C native_tunnel APP_ABI="arm64-v8a armeabi-v7a" NDK_PROJECT_PATH=native_tunnel APP_BUILD_SCRIPT=native_tunnel/Android.mk
+          MK_FILE=$(cd native_tunnel && find . -maxdepth 2 -name "Android.mk" | head -n 1)
+          $NDK_DIR/ndk-build -C native_tunnel APP_ABI="arm64-v8a armeabi-v7a" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT="$MK_FILE"
 
           mkdir -p build/gen/hev/htproxy build/obj build/apk/lib/arm64-v8a build/apk/lib/armeabi-v7a
-          cp native_tunnel/libs/arm64-v8a/libhev-socks5-tunnel.so build/apk/lib/arm64-v8a/
-          cp native_tunnel/libs/armeabi-v7a/libhev-socks5-tunnel.so build/apk/lib/armeabi-v7a/
+          cp $(find native_tunnel/libs/arm64-v8a -name "*.so") build/apk/lib/arm64-v8a/
+          cp $(find native_tunnel/libs/armeabi-v7a -name "*.so") build/apk/lib/armeabi-v7a/
 
           printf 'package hev.htproxy;\npublic class TProxyService {\n  static { System.loadLibrary("hev-socks5-tunnel"); }\n  public static native void TProxyStartService(String configPath, int fd);\n  public static native void TProxyStopService();\n}\n' > build/gen/hev/htproxy/TProxyService.java
 
