@@ -21,33 +21,33 @@ jobs:
           MAIN_DIR=$(dirname "$MANIFEST")
 
           python3 -c '
-          import sys
-          p = sys.argv[1]
-          lt = chr(60)
-          gt = chr(62)
-          an = "android" + ":name="
-          xml = (
-              lt + "?xml version=\"1.0\" encoding=\"utf-8\"?" + gt + "\n" +
-              lt + "manifest xmlns:android=\"http://android.com\" package=\"com.usbnet.client\" android:versionCode=\"1\" android:versionName=\"1.0\"" + gt + "\n" +
-              lt + "uses-sdk android:minSdkVersion=\"24\" android:targetSdkVersion=\"30\" /" + gt + "\n" +
-              lt + "uses-permission " + an + "\"android.permission.INTERNET\" /" + gt + "\n" +
-              lt + "uses-permission " + an + "\"android.permission.FOREGROUND_SERVICE\" /" + gt + "\n" +
-              lt + "application android:label=\"USBNet\" android:allowBackup=\"false\" android:theme=\"@android:style/Theme.Material.NoActionBar\"" + gt + "\n" +
-              lt + "activity " + an + "\"com.usbnet.client.MainActivity\" android:exported=\"true\" android:launchMode=\"singleTask\"" + gt + "\n" +
-              lt + "intent-filter" + gt + "\n" +
-              lt + "action " + an + "\"android.intent.action.MAIN\" /" + gt + "\n" +
-              lt + "category " + an + "\"android.intent.category.LAUNCHER\" /" + gt + "\n" +
-              lt + "/intent-filter" + gt + "\n" +
-              lt + "/activity" + gt + "\n" +
-              lt + "service " + an + "\"com.usbnet.client.USBNetVpnService\" android:permission=\"android.permission.BIND_VPN_SERVICE\" android:exported=\"true\"" + gt + "\n" +
-              lt + "intent-filter" + gt + "\n" +
-              lt + "action " + an + "\"android.net.VpnService\" /" + gt + "\n" +
-              lt + "/intent-filter" + gt + "\n" +
-              lt + "/service" + gt + "\n" +
-              lt + "/application" + gt + "\n" +
-              lt + "/manifest" + gt + "\n"
+          import base64, sys
+          b64 = (
+              "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4K"
+              "PG1hbmlmZXN0IHhtbG5zOmFuZHJvaWQ9Imh0dHA6Ly9zY2hlbWFzLmFuZHJvaWQuY29tL2Fw"
+              "ay9yZXMvYW5kcm9pZCIgcGFja2FnZT0iY29tLnVzYm5ldC5jbGllbnQiIGFuZHJvaWQ6dmVy"
+              "c2lvbkNvZGU9IjEiIGFuZHJvaWQ6dmVyc2lvbk5hbWU9IjEuMCI+CiAgICA8dXNlcy1zZGsg"
+              "YW5kcm9pZDptaW5TZGtWZXJzaW9uPSIyNCIgYW5kcm9pZDp0YXJnZXRTZGtWZXJzaW9uPSIz"
+              "MCIgLz4KICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1p"
+              "c3Npb24uSU5URVJORVQiIC8+CiAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0i"
+              "YW5kcm9pZC5wZXJtaXNzaW9uLkZPUkVHUk9VTkRfU0VSVklDRSIgLz4KICAgIDxhcHBsaWNh"
+              "dGlvbiBhbmRyb2lkOmxhYmVsPSJVU0JOZXQiIGFuZHJvaWQ6YWxsb3dCYWNrdXA9ImZhbHNl"
+              "IiBhbmRyb2lkOnRoZW1lPSJAYW5kcm9pZDpzdHlsZS9UaGVtZS5NYXRlcmlhbC5Ob0FjdGlv"
+              "bkJhciI+CiAgICAgICAgPGFjdGl2aXR5IGFuZHJvaWQ6bmFtZT0iY29tLnVzYm5ldC5jbGll"
+              "bnQuTWFpbkFjdGl2aXR5IiBhbmRyb2lkOmV4cG9ydGVkPSJ0cnVlIiBhbmRyb2lkOmxhdW5j"
+              "aE1vZGU9InNpbmdsZVRhc2siPgogICAgICAgICAgICA8aW50ZW50LWZpbHRlcj4KICAgICAg"
+              "ICAgICAgICAgIDxhY3Rpb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLmludGVudC5hY3Rpb24u"
+              "TUFJTiIgLz4KICAgICAgICAgICAgICAgIDxjYXRlZ29yeSBhbmRyb2lkOm5hbWU9ImFuZHJv"
+              "aWQuaW50ZW50LmNhdGVnb3J5LkxBVU5DSEVSIiAvPgogICAgICAgICAgICA8L2ludGVudC1m"
+              "aWx0ZXI+CiAgICAgICAgPC9hY3Rpdml0eT4KICAgICAgICA8c2VydmljZSBhbmRyb2lkOm5h"
+              "bWU9ImNvbS51c2JuZXQuY2xpZW50LlVTQk5ldFZwblNlcnZpY2UiIGFuZHJvaWQ6cGVybWlz"
+              "c2lvbj0iYW5kcm9pZC5wZXJtaXNzaW9uLkJJTkRfVlBOX1NFUlZJQ0UiIGFuZHJvaWQ6ZXhw"
+              "b3J0ZWQ9InRydWUiPgogICAgICAgICAgICA8aW50ZW50LWZpbHRlcj4KICAgICAgICAgICAg"
+              "ICAgIDxhY3Rpb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLm5ldC5WcG5TZXJ2aWNlIiAvPgog"
+              "ICAgICAgICAgICA8L2ludGVudC1maWx0ZXI+CiAgICAgICAgPC9zZXJ2aWNlPgogICAgPC9h"
+              "cHBsaWNhdGlvbj4KPC9tYW5pZmVzdD4K"
           )
-          open(p, "w").write(xml)
+          open(sys.argv[1], "wb").write(base64.b64decode(b64))
           ' "$MANIFEST"
 
           mkdir -p build/gen build/obj build/apk
