@@ -13,7 +13,7 @@ jobs:
 
       - name: Download Native lwIP Tun2Socks & Build APK
         run: |
-          sudo apt-get update && sudo apt-get install -y zip curl unzip
+          sudo apt-get update && sudo apt-get install -y zip unzip
           SDK_DIR=$ANDROID_HOME
           BUILD_TOOLS=$(ls $SDK_DIR/build-tools | sort -V | tail -n 1)
           PLATFORM=$(ls $SDK_DIR/platforms | sort -V | tail -n 1)
@@ -24,9 +24,17 @@ jobs:
 
           printf 'package hev.htproxy;\npublic class TProxyService {\n  static { System.loadLibrary("hev-socks5-tunnel"); }\n  public static native void TProxyStartService(String configPath, int fd);\n  public static native void TProxyStopService();\n}\n' > build/gen/hev/htproxy/TProxyService.java
 
-          VER=$(curl -s "https://maven.org" | sed -n 's/.*<latest>\([^<]*\)<\/latest>.*/\1/p')
-          [ -z "$VER" ] && VER="2.7.5"
-          curl -L -o tunnel.aar "https://maven.org{VER}/hev-socks5-tunnel-${VER}.aar"
+          python3 -c '
+          import urllib.request, re, base64, sys
+          base = "https://maven.org"
+          meta = urllib.request.urlopen(base + "/maven-metadata.xml").read().decode()
+          m = re.search(r"latest.([0-9.]+)", meta)
+          ver = m.group(1) if m else "2.7.5"
+          url = f"{base}/{ver}/hev-socks5-tunnel-{ver}.aar"
+          print("Downloading:", url)
+          urllib.request.urlretrieve(url, "tunnel.aar")
+          '
+
           unzip -o tunnel.aar -d tunnel_extracted
           cp tunnel_extracted/jni/arm64-v8a/libhev-socks5-tunnel.so build/apk/lib/arm64-v8a/
           cp tunnel_extracted/jni/armeabi-v7a/libhev-socks5-tunnel.so build/apk/lib/armeabi-v7a/
