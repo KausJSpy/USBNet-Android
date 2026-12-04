@@ -24,39 +24,62 @@ jobs:
           MAIN_DIR=$(dirname "$MANIFEST")
 
           gh repo clone heiher/hev-socks5-tunnel native_tunnel -- --recursive --depth 1
-          echo "=== hev-jni.c ==="
-          cat native_tunnel/src/hev-jni.c
+
+          # Rewrite hev-jni.c with clean, guaranteed JNI bindings for com.usbnet.client.NativeBridge
+          cat << 'EOF' > native_tunnel/src/hev-jni.c
+          #include <jni.h>
+          #include <stdlib.h>
+          #include "hev-main.h"
+
+          static void JNICALL
+          native_start (JNIEnv *env, jclass clazz, jstring config_path, jint fd)
+          {
+              const char *path = (*env)->GetStringUTFChars (env, config_path, NULL);
+              hev_socks5_tunnel_main (path, fd);
+              (*env)->ReleaseStringUTFChars (env, config_path, path);
+          }
+
+          static void JNICALL
+          native_stop (JNIEnv *env, jclass clazz)
+          {
+              hev_socks5_tunnel_quit ();
+          }
+
+          static const JNINativeMethod methods[] = {
+              { "start", "(Ljava/lang/String;I)V", (void *) native_start },
+              { "stop", "()V", (void *) native_stop },
+          };
+
+          JNIEXPORT jint JNICALL
+          JNI_OnLoad (JavaVM *vm, void *reserved)
+          {
+              JNIEnv *env = NULL;
+              jclass clazz;
+              if ((*vm)->GetEnv (vm, (void **) &env, JNI_VERSION_1_6) != JNI_OK)
+                  return JNI_ERR;
+              clazz = (*env)->FindClass (env, "com/usbnet/client/NativeBridge");
+              if (!clazz)
+                  return JNI_ERR;
+              if ((*env)->RegisterNatives (env, clazz, methods, 2) < 0)
+                  return JNI_ERR;
+              return JNI_VERSION_1_6;
+          }
+          EOF
+
           $NDK_DIR/ndk-build -C native_tunnel APP_ABI="arm64-v8a armeabi-v7a" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk
 
           mkdir -p build/gen/com/usbnet/client build/obj build/apk/lib/arm64-v8a build/apk/lib/armeabi-v7a
           cp $(find native_tunnel/libs/arm64-v8a -name "*.so") build/apk/lib/arm64-v8a/
           cp $(find native_tunnel/libs/armeabi-v7a -name "*.so") build/apk/lib/armeabi-v7a/
 
-          python3 -c '
-          import re, os
-          jni = open("native_tunnel/src/hev-jni.c").read()
-          m = re.search(r"FindClass\s*\(\s*env\s*,\s*\"([^\"]+)\"", jni)
-          cls_path = m.group(1) if m else "hev/htproxy/TProxyService"
-          print("Detected JNI class:", cls_path)
-          pkg = cls_path.rsplit("/", 1)[0].replace("/", ".")
-          cls = cls_path.rsplit("/", 1)[1]
-          out_dir = "build/gen/" + cls_path.rsplit("/", 1)[0]
-          os.makedirs(out_dir, exist_ok=True)
-          java_code = f"""package {pkg};
-          public class {cls} {{
-              static {{ System.loadLibrary("hev-socks5-tunnel"); }}
-              public static native void TProxyStartService(String configPath, int fd);
-              public static native void TProxyStopService();
-          }}
-          """
-          open(f"{out_dir}/{cls}.java", "w").write(java_code)
-          open("build/gen/com/usbnet/client/NativeBridge.java", "w").write(f"""package com.usbnet.client;
-          public class NativeBridge {{
-              public static void start(String cfg, int fd) {{ {pkg}.{cls}.TProxyStartService(cfg, fd); }}
-              public static void stop() {{ {pkg}.{cls}.TProxyStopService(); }}
-          }}
-          """)
-          '
+          cat << 'EOF' > build/gen/com/usbnet/client/NativeBridge.java
+          package com.usbnet.client;
+          public class NativeBridge {
+              static { System.loadLibrary("hev-socks5-tunnel"); }
+              public static native void start(String configPath, int fd);
+              public static native void stop();
+          }
+          EOF
 
           python3 -c '
           import base64, sys
@@ -64,7 +87,7 @@ jobs:
               "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4K"
               "PG1hbmlmZXN0IHhtbG5zOmFuZHJvaWQ9Imh0dHA6Ly9zY2hlbWFzLmFuZHJvaWQuY29tL2Fw"
               "ay9yZXMvYW5kcm9pZCIgcGFja2FnZT0iY29tLnVzYm5ldC5jbGllbnQiIGFuZHJvaWQ6dmVy"
-              "c2lvbkNvZGU9IjQiIGFuZHJvaWQ6dmVyc2lvbk5hbWU9IjQuMCI+CiAgICA8dXNlcy1zZGsg"
+              "c2lvbkNvZGU9IjUiIGFuZHJvaWQ6dmVyc2lvbk5hbWU9IjUuMCI+CiAgICA8dXNlcy1zZGsg"
               "YW5kcm9pZDptaW5TZGtWZXJzaW9uPSIyNCIgYW5kcm9pZDp0YXJnZXRTZGtWZXJzaW9uPSIz"
               "MCIgLz4KICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1p"
               "c3Npb24uSU5URVJORVQiIC8+CiAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0i"
