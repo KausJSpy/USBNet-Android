@@ -25,14 +25,15 @@ jobs:
           printf 'package hev.htproxy;\npublic class TProxyService {\n  static { System.loadLibrary("hev-socks5-tunnel"); }\n  public static native void TProxyStartService(String configPath, int fd);\n  public static native void TProxyStopService();\n}\n' > build/gen/hev/htproxy/TProxyService.java
 
           python3 -c '
-          import urllib.request, re, base64, sys
-          base = "https://maven.org"
-          meta = urllib.request.urlopen(base + "/maven-metadata.xml").read().decode()
-          m = re.search(r"latest.([0-9.]+)", meta)
-          ver = m.group(1) if m else "2.7.5"
-          url = f"{base}/{ver}/hev-socks5-tunnel-{ver}.aar"
-          print("Downloading:", url)
-          urllib.request.urlretrieve(url, "tunnel.aar")
+          import urllib.request, json
+          req = urllib.request.Request(
+              "https://github.com",
+              headers={"User-Agent": "Mozilla/5.0"}
+          )
+          rel = json.loads(urllib.request.urlopen(req).read().decode())
+          aar_url = [a["browser_download_url"] for a in rel["assets"] if a["name"].endswith(".aar")][0]
+          print("Downloading:", aar_url)
+          urllib.request.urlretrieve(aar_url, "tunnel.aar")
           '
 
           unzip -o tunnel.aar -d tunnel_extracted
