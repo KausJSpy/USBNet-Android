@@ -11,86 +11,50 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Build Debug APK
+      - name: Fix Manifest and Build APK
         run: |
           sudo apt-get update && sudo apt-get install -y zip
           SDK_DIR=$ANDROID_HOME
           BUILD_TOOLS=$(ls $SDK_DIR/build-tools | sort -V | tail -n 1)
           PLATFORM=$(ls $SDK_DIR/platforms | sort -V | tail -n 1)
-
           MANIFEST=$(find . -name "AndroidManifest.xml" | head -n 1)
           MAIN_DIR=$(dirname "$MANIFEST")
-          echo "Found main directory at: $MAIN_DIR"
 
-          cat << 'EOF' > "$MANIFEST"
-          <?xml version="1.0" encoding="utf-8"?>
+          python3 -c '
+          import sys
+          p = sys.argv[1]
+          xml = """<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://android.com"
               package="com.usbnet.client"
               android:versionCode="1"
               android:versionName="1.0">
-
               <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="30" />
-
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-
-              <application
-                  android:label="USBNet"
-                  android:allowBackup="false"
-                  android:theme="@android:style/Theme.Material.NoActionBar">
-
-                  <activity
-                      android:name="com.usbnet.client.MainActivity"
-                      android:exported="true"
-                      android:launchMode="singleTask">
+              <application android:label="USBNet" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+                  <activity android:name="com.usbnet.client.MainActivity" android:exported="true" android:launchMode="singleTask">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
-
-                  <service
-                      android:name="com.usbnet.client.USBNetVpnService"
-                      android:permission="android.permission.BIND_VPN_SERVICE"
-                      android:exported="true">
+                  <service android:name="com.usbnet.client.USBNetVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="true">
                       <intent-filter>
                           <action android:name="android.net.VpnService" />
                       </intent-filter>
                   </service>
               </application>
-          </manifest>
-          EOF
+          </manifest>"""
+          open(p, "w").write("\n".join(l.strip() for l in xml.splitlines()))
+          ' "$MANIFEST"
 
           mkdir -p build/gen build/obj build/apk
-
           $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 compile --dir "$MAIN_DIR/res" -o build/res.zip
-          $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 link \
-            -I $SDK_DIR/platforms/$PLATFORM/android.jar \
-            --manifest "$MANIFEST" \
-            --java build/gen \
-            -o build/apk/unaligned.apk \
-            build/res.zip
-
-          javac -source 1.8 -target 1.8 \
-            -bootclasspath $SDK_DIR/platforms/$PLATFORM/android.jar \
-            -d build/obj \
-            $(find "$MAIN_DIR/java" build/gen -name "*.java")
-
-          $SDK_DIR/build-tools/$BUILD_TOOLS/d8 \
-            --lib $SDK_DIR/platforms/$PLATFORM/android.jar \
-            --output build/apk \
-            $(find build/obj -name "*.class")
-
+          $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 link -I $SDK_DIR/platforms/$PLATFORM/android.jar --manifest "$MANIFEST" --java build/gen -o build/apk/unaligned.apk build/res.zip
+          javac -source 1.8 -target 1.8 -bootclasspath $SDK_DIR/platforms/$PLATFORM/android.jar -d build/obj $(find "$MAIN_DIR/java" build/gen -name "*.java")
+          $SDK_DIR/build-tools/$BUILD_TOOLS/d8 --lib $SDK_DIR/platforms/$PLATFORM/android.jar --output build/apk $(find build/obj -name "*.class")
           cd build/apk && zip -u unaligned.apk classes.dex && cd ../..
-
           $SDK_DIR/build-tools/$BUILD_TOOLS/zipalign -p 4 build/apk/unaligned.apk build/apk/aligned.apk
-
           keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=USBNet,O=Android,C=US"
           $SDK_DIR/build-tools/$BUILD_TOOLS/apksigner sign --ks debug.keystore --ks-pass pass:android --out USBNet.apk build/apk/aligned.apk
 
