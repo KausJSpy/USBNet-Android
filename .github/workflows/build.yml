@@ -1,0 +1,60 @@
+name: Build USBNet APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build Debug APK
+        run: |
+          SDK_DIR=$ANDROID_HOME
+          BUILD_TOOLS=$(ls $SDK_DIR/build-tools | sort -V | tail -n 1)
+          PLATFORM=$(ls $SDK_DIR/platforms | sort -V | tail -n 1)
+
+          mkdir -p build/gen build/obj build/apk
+
+          $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 compile --dir app/src/main/res -o build/res.zip
+          $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 link \
+            -I $SDK_DIR/platforms/$PLATFORM/android.jar \
+            --manifest app/src/main/AndroidManifest.xml \
+            --java build/gen \
+            -o build/apk/unaligned.apk \
+            build/res.zip
+
+          javac -source 1.8 -target 1.8 \
+            -bootclasspath $SDK_DIR/platforms/$PLATFORM/android.jar \
+            -d build/obj \
+            $(find app/src/main/java build/gen -name "*.java")
+
+          $SDK_DIR/build-tools/$BUILD_TOOLS/d8 \
+            --lib $SDK_DIR/platforms/$PLATFORM/android.jar \
+            --output build/apk \
+            $(find build/obj -name "*.class")
+
+          cd build/apk && zip -u unaligned.apk classes.dex && cd ../..
+
+          $SDK_DIR/build-tools/$BUILD_TOOLS/zipalign -p 4 build/apk/unaligned.apk build/apk/aligned.apk
+
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=USBNet,O=Android,C=US"
+          $SDK_DIR/build-tools/$BUILD_TOOLS/apksigner sign --ks debug.keystore --ks-pass pass:android --out USBNet.apk build/apk/aligned.apk
+
+      - name: Upload USBNet.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: USBNet-APK
+          path: USBNet.apk
