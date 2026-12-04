@@ -45,8 +45,8 @@ public class USBNetVpnService extends VpnService {
                 ? new Notification.Builder(this, channelId)
                 : new Notification.Builder(this);
         Notification notif = builder
-                .setContentTitle("USBNet v3 Active")
-                .setContentText("Full lwIP TCP/IP USB reverse tether")
+                .setContentTitle("USBNet v4 Active")
+                .setContentText("Full lwIP TCP + UDP-in-TCP USB reverse tether")
                 .setSmallIcon(android.R.drawable.stat_sys_upload_done)
                 .build();
         startForeground(1, notif);
@@ -75,10 +75,11 @@ public class USBNetVpnService extends VpnService {
             String yaml =
                 "tunnel:\n" +
                 "  mtu: 1500\n" +
+                "  ipv4: 10.0.0.2\n" +
                 "socks5:\n" +
                 "  port: 9876\n" +
                 "  address: 127.0.0.1\n" +
-                "  udp: 'udp'\n";
+                "  udp: 'tcp'\n";
             try (FileOutputStream fos = new FileOutputStream(configFile)) {
                 fos.write(yaml.getBytes(StandardCharsets.UTF_8));
             }
