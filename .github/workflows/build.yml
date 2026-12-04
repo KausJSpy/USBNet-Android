@@ -11,9 +11,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download Native lwIP Tun2Socks & Build APK
+      - name: Build APK with Native lwIP Tun2Socks
         run: |
-          sudo apt-get update && sudo apt-get install -y zip unzip curl
+          sudo apt-get update && sudo apt-get install -y zip unzip
           SDK_DIR=$ANDROID_HOME
           BUILD_TOOLS=$(ls $SDK_DIR/build-tools | sort -V | tail -n 1)
           PLATFORM=$(ls $SDK_DIR/platforms | sort -V | tail -n 1)
@@ -24,10 +24,14 @@ jobs:
 
           printf 'package hev.htproxy;\npublic class TProxyService {\n  static { System.loadLibrary("hev-socks5-tunnel"); }\n  public static native void TProxyStartService(String configPath, int fd);\n  public static native void TProxyStopService();\n}\n' > build/gen/hev/htproxy/TProxyService.java
 
-          TAG=$(curl -sIL -o /dev/null -w '%{url_effective}' "https://github.com" | awk -F'/' '{print $NF}')
-          echo "Latest tag: $TAG"
-          curl -fL -A "Mozilla/5.0" -o tunnel.aar "https://github.com{TAG}/hev-socks5-tunnel-${TAG}.aar" \
-            || curl -fL -A "Mozilla/5.0" -o tunnel.aar "https://maven.org{TAG}/hev-socks5-tunnel-${TAG}.aar"
+          python3 -c '
+          import urllib.request
+          url = "https://maven.org"
+          req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+          data = urllib.request.urlopen(req).read()
+          open("tunnel.aar", "wb").write(data)
+          print("Downloaded tunnel.aar:", len(data), "bytes")
+          '
 
           unzip -o tunnel.aar -d tunnel_extracted
           cp tunnel_extracted/jni/arm64-v8a/libhev-socks5-tunnel.so build/apk/lib/arm64-v8a/
