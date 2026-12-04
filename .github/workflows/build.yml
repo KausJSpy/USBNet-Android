@@ -28,6 +28,45 @@ jobs:
           MAIN_DIR=$(dirname "$MANIFEST")
           echo "Found main directory at: $MAIN_DIR"
 
+          cat << 'EOF' > "$MANIFEST"
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://android.com"
+              package="com.usbnet.client"
+              android:versionCode="1"
+              android:versionName="1.0">
+
+              <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="30" />
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+              <application
+                  android:label="USBNet"
+                  android:allowBackup="false"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
+
+                  <activity
+                      android:name="com.usbnet.client.MainActivity"
+                      android:exported="true"
+                      android:launchMode="singleTask">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <service
+                      android:name="com.usbnet.client.USBNetVpnService"
+                      android:permission="android.permission.BIND_VPN_SERVICE"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.net.VpnService" />
+                      </intent-filter>
+                  </service>
+              </application>
+          </manifest>
+          EOF
+
           mkdir -p build/gen build/obj build/apk
 
           $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 compile --dir "$MAIN_DIR/res" -o build/res.zip
