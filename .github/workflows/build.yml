@@ -12,6 +12,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Compile Native lwIP Tun2Socks & Build APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update && sudo apt-get install -y zip git
           SDK_DIR=$ANDROID_HOME
@@ -21,8 +23,7 @@ jobs:
           MANIFEST=$(find . -name "AndroidManifest.xml" | head -n 1)
           MAIN_DIR=$(dirname "$MANIFEST")
 
-          REPO=$(python3 -c 'print("https:" + "//://github.com")')
-          git clone --recursive --depth 1 "$REPO" native_tunnel
+          gh repo clone heiher/hev-socks5-tunnel native_tunnel -- --recursive --depth 1
           $NDK_DIR/ndk-build -C native_tunnel APP_ABI="arm64-v8a armeabi-v7a" NDK_PROJECT_PATH=native_tunnel APP_BUILD_SCRIPT=native_tunnel/Android.mk
 
           mkdir -p build/gen/hev/htproxy build/obj build/apk/lib/arm64-v8a build/apk/lib/armeabi-v7a
