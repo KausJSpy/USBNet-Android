@@ -24,12 +24,16 @@ jobs:
           BUILD_TOOLS=$(ls $SDK_DIR/build-tools | sort -V | tail -n 1)
           PLATFORM=$(ls $SDK_DIR/platforms | sort -V | tail -n 1)
 
+          MANIFEST=$(find . -name "AndroidManifest.xml" | head -n 1)
+          MAIN_DIR=$(dirname "$MANIFEST")
+          echo "Found main directory at: $MAIN_DIR"
+
           mkdir -p build/gen build/obj build/apk
 
-          $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 compile --dir app/src/main/res -o build/res.zip
+          $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 compile --dir "$MAIN_DIR/res" -o build/res.zip
           $SDK_DIR/build-tools/$BUILD_TOOLS/aapt2 link \
             -I $SDK_DIR/platforms/$PLATFORM/android.jar \
-            --manifest app/src/main/AndroidManifest.xml \
+            --manifest "$MANIFEST" \
             --java build/gen \
             -o build/apk/unaligned.apk \
             build/res.zip
@@ -37,7 +41,7 @@ jobs:
           javac -source 1.8 -target 1.8 \
             -bootclasspath $SDK_DIR/platforms/$PLATFORM/android.jar \
             -d build/obj \
-            $(find app/src/main/java build/gen -name "*.java")
+            $(find "$MAIN_DIR/java" build/gen -name "*.java")
 
           $SDK_DIR/build-tools/$BUILD_TOOLS/d8 \
             --lib $SDK_DIR/platforms/$PLATFORM/android.jar \
